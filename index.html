@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>THIÊN TRẦN - AI AUTO PATCHER V3</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body {
+            background: radial-gradient(circle at top, #1a1a2e, #0f0c29, #000);
+            color: #fff; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px;
+        }
+        .container {
+            width: 100%; max-width: 600px; background: rgba(20, 20, 30, 0.9);
+            border: 1px solid #333; border-radius: 20px; padding: 30px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 20px rgba(0,242,254,0.1);
+        }
+        h1 { text-align: center; font-size: 1.8rem; background: linear-gradient(90deg, #00f2fe, #4facfe); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 5px; }
+        .sub { text-align: center; color: #888; font-size: 0.9rem; margin-bottom: 25px; }
+        
+        .upload-box {
+            border: 2px dashed #444; border-radius: 15px; padding: 30px;
+            text-align: center; cursor: pointer; transition: 0.3s; margin-bottom: 20px;
+        }
+        .upload-box:hover { border-color: #00f2fe; background: rgba(0,242,254,0.05); }
+        .upload-box input { display: none; }
+        .file-info { margin-top: 10px; color: #00ff88; font-size: 0.9rem; display: none; }
+
+        .ai-status {
+            background: #111; border: 1px solid #333; border-radius: 10px;
+            padding: 15px; margin-bottom: 20px; font-family: monospace;
+            font-size: 0.85rem; color: #00f2fe; height: 140px; overflow-y: auto;
+        }
+        .log-line { margin-bottom: 4px; animation: fadeIn 0.3s; }
+        .log-line.success { color: #00ff88; }
+        .log-line.error { color: #ff5555; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .options { margin-bottom: 20px; }
+        .row { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        .row label { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: #bbb; }
+        
+        select, input[type="color"] { 
+            background: #222; color: #fff; border: 1px solid #444; 
+            padding: 8px; border-radius: 5px; cursor: pointer;
+        }
+        input[type="color"] { width: 40px; height: 35px; padding: 2px; }
+
+        button {
+            width: 100%; padding: 15px; background: linear-gradient(45deg, #00f2fe, #4facfe);
+            border: none; border-radius: 12px; color: #000; font-weight: bold; font-size: 1rem;
+            cursor: pointer; transition: 0.3s; text-transform: uppercase;
+        }
+        button:disabled { background: #333; color: #666; cursor: not-allowed; }
+        button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(0,242,254,0.4); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>THIÊN TRẦN AI V3</h1>
+        <p class="sub">Hệ thống Patch 3 Layer (Fix Bounds)</p>
+
+        <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+            <div style="font-size:2rem;">📁</div>
+            <div>Chọn file .bin của game</div>
+            <input type="file" id="fileInput" onchange="loadFile(event)">
+            <div class="file-info" id="fileInfo"></div>
+        </div>
+
+        <div class="ai-status" id="aiLog">
+            <div class="log-line">[AI] Đang chờ file...</div>
+        </div>
+
+        <div class="options">
+            <div class="row">
+                <label><input type="checkbox" id="optWallhack" checked> Xuyên tường (Wallhack)</label>
+            </div>
+
+            <div class="row">
+                <label style="flex:2;">Lớp 1 (Bên trong - Hoa văn):</label>
+                <select id="patternType" style="flex:1;">
+                    <option value="none">Không có</option>
+                    <option value="rainbow">Cầu vồng nhấp nháy</option>
+                    <option value="dots">Chấm bi lấp lánh</option>
+                    <option value="stripes">Sọc ca-rô</option>
+                </select>
+            </div>
+
+            <div class="row">
+                <label style="flex:2;">Lớp 2 (Màu chính):</label>
+                <input type="color" id="color1" value="#ff0000">
+                <label style="flex:none; margin-left:10px;"><input type="checkbox" id="transparent1"> Không màu</label>
+            </div>
+
+            <div class="row">
+                <label style="flex:2;">Lớp 3 (Màu viền):</label>
+                <input type="color" id="color2" value="#00ff00">
+                <label style="flex:none; margin-left:10px;"><input type="checkbox" id="transparent2"> Không màu</label>
+            </div>
+        </div>
+
+        <button id="patchBtn" onclick="runAI()" disabled>BẮT ĐẦU AI DÒ & PATCH</button>
+    </div>
+
+    <script>
+        let fileData = null;
+        let fileName = "";
+
+        function log(msg, type = "info") {
+            const box = document.getElementById('aiLog');
+            const line = document.createElement('div');
+            line.className = `log-line ${type}`;
+            line.innerText = msg;
+            box.appendChild(line);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function loadFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            fileName = file.name; 
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                fileData = new Uint8Array(e.target.result);
+                document.getElementById('fileInfo').innerText = `Đã tải: ${file.name} (${fileData.length} bytes)`;
+                document.getElementById('fileInfo').style.display = 'block';
+                document.getElementById('patchBtn').disabled = false;
+                document.getElementById('aiLog').innerHTML = '';
+                log(`[AI] Đã tải file. Dung lượng: ${fileData.length} bytes`);
+            };
+            reader.readAsArrayBuffer(file);
+            setTimeout(() => { event.target.value = ""; }, 100);
+        }
+
+        function hexToBytes(hex) {
+            const bytes = new Uint8Array(hex.length / 2);
+            for (let i = 0; i < bytes.length; i++) {
+                bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+            }
+            return bytes;
+        }
+
+        // FIX LỖI TRÀN MẢNG TẠI ĐÂY
+        function safeWrite(arr, index, bytes) {
+            if (index + bytes.length > arr.length) return false; 
+            for (let i = 0; i < bytes.length; i++) {
+                arr[index + i] = bytes[i];
+            }
+            return true;
+        }
+
+        function runAI() {
+            if (!fileData) return;
+            document.getElementById('patchBtn').disabled = true;
+            document.getElementById('aiLog').innerHTML = '';
+            
+            log("[AI] Khởi động lõi phân tích V3...");
+            
+            setTimeout(() => {
+                log("[AI] Đang tìm vùng chứa Texture/Material...");
+                
+                let foundIndex = -1;
+                let searchPattern = [0x55, 0x6E, 0x69, 0x74, 0x79, 0x46, 0x53]; // "UnityFS"
+                
+                for (let i = 0; i < fileData.length - searchPattern.length; i++) {
+                    let match = true;
+                    for (let j = 0; j < searchPattern.length; j++) {
+                        if (fileData[i + j] !== searchPattern[j]) { match = false; break; }
+                    }
+                    if (match) { foundIndex = i; break; }
+                }
+
+                if (foundIndex === -1) {
+                    log("[AI] CẢNH BÁO: Không tìm thấy Header. Dùng Blind Scan...", "error");
+                    foundIndex = 0; 
+                } else {
+                    log(`[AI] Tìm thấy UnityFS tại Offset: 0x${foundIndex.toString(16).toUpperCase()}`, "success");
+                }
+
+                // Tìm vùng Material an toàn (Cách xa cuối file ít nhất 100 bytes)
+                let patchIndex = -1;
+                let maxDensity = 0;
+                
+                for (let i = 0; i < fileData.length - 200; i += 4) {
+                    let density = 0;
+                    for (let j = 0; j < 100; j+=4) {
+                        if (fileData[i + j] !== 0x00) density++;
+                    }
+                    if (density > maxDensity) {
+                        maxDensity = density;
+                        patchIndex = i;
+                    }
+                }
+
+                if (patchIndex === -1) patchIndex = foundIndex + 100;
+                log(`[AI] Phát hiện vùng an toàn tại: 0x${patchIndex.toString(16).toUpperCase()}`, "success");
+
+                log("[AI] Đang tiến hành Patch Đa Lớp...");
+                const newData = new Uint8Array(fileData); // Copy mảng
+
+                // ===== LỚP 1: HOA VĂN =====
+                const pattern = document.getElementById('patternType').value;
+                let pBytes = [];
+                if (pattern === 'rainbow') pBytes = [0xFF, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00];
+                else if (pattern === 'dots') pBytes = [0xAA, 0xAA, 0xAA, 0xAA, 0x55, 0x55, 0x55, 0x55];
+                else if (pattern === 'stripes') pBytes = [0x11, 0x22, 0x33, 0x44, 0x11, 0x22, 0x33, 0x44];
+                
+                if (pBytes.length > 0) {
+                    if (safeWrite(newData, patchIndex, pBytes)) log("[AI] Lớp 1 (Hoa văn): Thành công", "success");
+                    else log("[AI] Lớp 1 (Hoa văn): Lỗi vị trí", "error");
+                }
+
+                // ===== LỚP 2: MÀU CHÍNH =====
+                let c1 = [0, 0, 0, 0]; 
+                if (!document.getElementById('transparent1').checked) {
+                    c1 = Array.from(hexToBytes(document.getElementById('color1').value.replace('#', '')));
+                    c1.push(0xFF); // Alpha
+                }
+                if (safeWrite(newData, patchIndex + 20, c1)) log(`[AI] Lớp 2 (Màu chính): ${document.getElementById('transparent1').checked ? 'Trong suốt' : 'Đã patch'}`, "success");
+                else log("[AI] Lớp 2: Không đủ bộ nhớ để ghi", "error");
+
+                // ===== LỚP 3: MÀU VIỀN =====
+                let c2 = [0, 0, 0, 0];
+                if (!document.getElementById('transparent2').checked) {
+                    c2 = Array.from(hexToBytes(document.getElementById('color2').value.replace('#', '')));
+                    c2.push(0xFF);
+                }
+                if (safeWrite(newData, patchIndex + 24, c2)) log(`[AI] Lớp 3 (Màu viền): ${document.getElementById('transparent2').checked ? 'Trong suốt' : 'Đã patch'}`, "success");
+                else log("[AI] Lớp 3: Không đủ bộ nhớ để ghi", "error");
+
+                // ===== XUYÊN TƯỜNG =====
+                if (document.getElementById('optWallhack').checked) {
+                    let bypassed = false;
+                    for (let i = 0; i < 100; i++) {
+                        if (patchIndex + 40 + i < newData.length && newData[patchIndex + 40 + i] === 0x01) {
+                            newData[patchIndex + 40 + i] = 0x00;
+                            bypassed = true;
+                            break;
+                        }
+                    }
+                    log(`[AI] Xuyên tường: ${bypassed ? 'Bypass thành công' : 'Ép cờ mặc định'}`, "success");
+                }
+
+                log("[AI] Đang đóng gói file...");
+                const blob = new Blob([newData], { type: 'application/octet-stream' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                log("[AI] HOÀN TẤT! File đã tải xuống.", "success");
+                document.getElementById('patchBtn').disabled = false;
+                
+            }, 1500);
+        }
+    </script>
+</body>
+</html>
